@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Generate Prompt Images</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    padding: 30px;
+    background-color: #f4f4f4;
+}
+
+h2 {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+form {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+input[type="file"] {
+    padding: 5px;
+}
+
+button {
+    padding: 6px 15px;
+    background-color: #4CAF50;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #45a049;
+}
+
+#status {
+    text-align: center;
+    margin-bottom: 20px;
+    font-weight: bold;
+}
+
+#imageList {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 15px;
+}
+
+.img-card {
+    background: white;
+    border-radius: 6px;
+    padding: 5px;
+    text-align: center;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    cursor: pointer;
+    transition: transform 0.2s;
+}
+
+.img-card:hover {
+    transform: scale(1.05);
+}
+
+.img-card img {
+    width: 100%;
+    border-radius: 4px;
+}
+
+.img-card div {
+    margin-top: 5px;
+    font-size: 12px;
+    word-break: break-word;
+}
+</style>
+</head>
+<body>
+
+<h2>Generate Images from Prompt File</h2>
+<form id="promptForm">
+    <input type="file" name="promptFile" accept=".txt" required />
+    <button type="submit">Generate</button>
+</form>
+
+<div id="status">Chưa có prompt nào được xử lý</div>
+<div id="imageList"></div>
+
+<script>
+const form = document.getElementById("promptForm");
+const imageList = document.getElementById("imageList");
+const statusDiv = document.getElementById("status");
+
+form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fileInput = form.querySelector('input[name="promptFile"]');
+    if (!fileInput.files.length) return;
+
+    imageList.innerHTML = '';
+    statusDiv.textContent = 'Đang chuẩn bị...';
+
+    const formData = new FormData();
+    formData.append('promptFile', fileInput.files[0]);
+
+    // Gọi API generate
+    const res = await fetch("/generate", { method: "POST", body: formData });
+    
+    if (!res.ok) {
+        statusDiv.textContent = 'Có lỗi xảy ra khi generate';
+        return;
+    }
+
+    // Dữ liệu dạng stream để hiện prompt từng cái
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let done = false;
+    let jsonStr = '';
+
+    while (!done) {
+        const { value, done: doneReading } = await reader.read();
+        done = doneReading;
+        if (value) {
+            jsonStr += decoder.decode(value, { stream: true });
+        }
+    }
+
+    // Chuyển sang JSON
+    const data = JSON.parse(jsonStr);
+    const total = data.files.length;
+
+    if (total === 0) {
+        statusDiv.textContent = 'Không có ảnh được tạo';
+        return;
+    }
+
+    // Hiển thị từng ảnh
+    data.files.forEach((src, index) => {
+        statusDiv.textContent = `Đang xử lý prompt ${index+1} / ${total}: ${src.split("/").pop()}`;
+
+        const card = document.createElement('div');
+        card.className = 'img-card';
+        card.innerHTML = `<img src="${src}" /><div>${src.split("/").pop()}</div>`;
+        card.addEventListener('click', () => window.open(src, '_blank'));
+        imageList.appendChild(card);
+    });
+
+    statusDiv.textContent = `Hoàn tất! Tổng cộng ${total} ảnh được tạo.`;
+});
+</script>
+
+</body>
+</html>
